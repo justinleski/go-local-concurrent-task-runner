@@ -25,17 +25,26 @@ func httpChecker(url string) (string, time.Duration) {
 
 func main() {
 
-	var status string
-	var elapsed time.Duration
-	var input string
+	// var status string
+	// var elapsed time.Duration
+	// var input string
 
-	scanner := bufio.NewScanner(os.Stdin)
-	fmt.Print("Enter a url: ")
-	if scanner.Scan(){
-		input = scanner.Text()
-		status, elapsed = httpChecker(input)
+	file, err := os.Open("sites.txt")
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer file.Close() // file close when main exits
+
+	// read file line by line (each line is site)
+	scanner := bufio.NewScanner(file)
+	for scanner.Scan() {
+		status, elapsed := httpChecker(scanner.Text())
+		fmt.Printf("URL: %s | Status: %s | Latency: %v\n", scanner.Text(), status, elapsed)
 	}
 
-	fmt.Printf("URL: %s | Status: %s | Latency: %v\n", input, status, elapsed)
+	// check if scanner stopped becaue of error that's not eof
+	if err := scanner.Err(); err != nil {
+		log.Fatal(err)
+	}	
 
 }
