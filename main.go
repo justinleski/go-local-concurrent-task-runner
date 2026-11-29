@@ -9,7 +9,13 @@ import (
 	"time"
 )
 
-func httpChecker(url string) (string, time.Duration) {
+type CheckResult struct {
+	Url string
+	Status string
+	Elapsed time.Duration
+}
+
+func httpChecker(url string) (CheckResult) {
 
 	// Go automatically uses monotonic clock
 	start := time.Now()
@@ -20,14 +26,16 @@ func httpChecker(url string) (string, time.Duration) {
 		log.Printf("Request failed %w", err)
 	}
 
-	return resp.Status, elapsed
+	result := CheckResult{
+		Url: url,
+		Status: resp.Status,
+		Elapsed: elapsed,
+	}
+
+	return result
 }
 
 func main() {
-
-	// var status string
-	// var elapsed time.Duration
-	// var input string
 
 	file, err := os.Open("sites.txt")
 	if err != nil {
@@ -38,8 +46,8 @@ func main() {
 	// read file line by line (each line is site)
 	scanner := bufio.NewScanner(file)
 	for scanner.Scan() {
-		status, elapsed := httpChecker(scanner.Text())
-		fmt.Printf("URL: %s | Status: %s | Latency: %v\n", scanner.Text(), status, elapsed)
+		result := httpChecker(scanner.Text())
+		fmt.Printf("URL: %s | Status: %s | Latency: %v\n", result.Url, result.Status, result.Elapsed)
 	}
 
 	// check if scanner stopped becaue of error that's not eof
