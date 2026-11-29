@@ -1,2 +1,2 @@
 # go-local-concurrent-task-runner
-Intro to Go
+A local task runner which checks the health and response time of external websites; used to learn Goroutines, Channels, and WaitGroups
