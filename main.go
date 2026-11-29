@@ -6,34 +6,36 @@ import (
 	"net/http"
 	"bufio"
 	"os"
-	// "strings"
-	// "erros"
+	"time"
 )
 
-func httpChecker(url string) {
+func httpChecker(url string) (string, time.Duration) {
 
-	// if !(strings.HasPrefix(url, "https://") || strings.HasPrefix(url, "http://")) {
-	// 	return errors.New("")
-	// }
-
+	// Go automatically uses monotonic clock
+	start := time.Now()
 	resp, err := http.Get(url)
+	elapsed := time.Since(start)
 
 	if err != nil {
 		log.Printf("Request failed %w", err)
 	}
 
-	fmt.Printf("%+v\n", resp)
-
-
+	return resp.Status, elapsed
 }
 
 func main() {
 
+	var status string
+	var elapsed time.Duration
+	var input string
+
 	scanner := bufio.NewScanner(os.Stdin)
 	fmt.Print("Enter a url: ")
 	if scanner.Scan(){
-		input := scanner.Text()
-		httpChecker(input)
+		input = scanner.Text()
+		status, elapsed = httpChecker(input)
 	}
+
+	fmt.Printf("URL: %s | Status: %s | Latency: %v\n", input, status, elapsed)
 
 }
