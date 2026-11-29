@@ -7,6 +7,7 @@ import (
 	"bufio"
 	"os"
 	"time"
+	"sync"
 )
 
 type CheckResult struct {
@@ -43,10 +44,32 @@ func main() {
 	}
 	defer file.Close() // file close when main exits
 
+	// wait group will coordinate all workers?
+	var wg sync.WaitGroup
+	results := make(chan CheckResult) // channel, unbuffered that accepts type CheckResult
+
 	// read file line by line (each line is site)
 	scanner := bufio.NewScanner(file)
 	for scanner.Scan() {
-		result := httpChecker(scanner.Text())
+		url := scanner.Text()
+
+		wg.Go(func() {
+			result := httpChecker(url)
+			results <- result // send data to channel, ordered in FIFO
+		})
+
+		
+	}
+
+	// prevens deadlock if worker waiting for main to recv, and main waiting for worker to finish
+	go func() {
+		wg.Wait()
+		close(results)
+	}()
+
+	// wait for all workers
+	// wg.Wait()
+	for result := range results {
 		fmt.Printf("URL: %s | Status: %s | Latency: %v\n", result.Url, result.Status, result.Elapsed)
 	}
 
@@ -54,5 +77,8 @@ func main() {
 	if err := scanner.Err(); err != nil {
 		log.Fatal(err)
 	}	
+
+
+	fmt.Println("All workers done")
 
 }
