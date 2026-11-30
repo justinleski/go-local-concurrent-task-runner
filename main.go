@@ -14,18 +14,29 @@ type CheckResult struct {
 	Url string
 	Status string
 	Elapsed time.Duration
+	Err error
 }
 
-func httpChecker(url string) (CheckResult) {
+func httpChecker(url string) (CheckResult, error) {
+
+	// http client with timeout
+	client := &http.Client{
+		Timeout: 5 * time.Second,
+	}
 
 	// Go automatically uses monotonic clock
 	start := time.Now()
-	resp, err := http.Get(url)
+	resp, err := client.Get(url)
 	elapsed := time.Since(start)
 
 	if err != nil {
-		log.Printf("Request failed %w", err)
+		// log.Printf("Request failed %v", err)
+		return CheckResult{
+			Url:     url,
+			Elapsed: elapsed,
+		}, err
 	}
+	defer resp.Body.Close()
 
 	result := CheckResult{
 		Url: url,
@@ -33,13 +44,19 @@ func httpChecker(url string) (CheckResult) {
 		Elapsed: elapsed,
 	}
 
-	return result
+	return result, err
 }
 
 func worker(id int, jobs <- chan string, results chan<- CheckResult) {
 	for job := range jobs {
-		results <- httpChecker(job)
+		result, err := httpChecker(job)
+
+		if err != nil {
+			result.Err = err
+		}
+		results <- result
 	}
+	
 }
 
 func main() {
@@ -68,11 +85,18 @@ func main() {
 
 	// read file line by line (each line is site)
 	scanner := bufio.NewScanner(file)
-	for scanner.Scan() {
-		jobs <- scanner.Text() // url
-	}
-	// after we process all jobs, then indicate the channel is closed otherwise the workers wait forever
-	close(jobs)
+
+	// async submission of jobs, nonblocking
+	go func() {
+		for scanner.Scan() {
+			jobs <- scanner.Text() // url
+		}
+
+		// after we process all jobs, then indicate the channel is closed otherwise the workers wait forever
+		close(jobs)
+	}()
+
+	
 
 	// prevents deadlock if worker waiting for main to recv, and main waiting for worker to finish
 	go func() {
@@ -81,7 +105,11 @@ func main() {
 	}()
 
 	for result := range results {
-		fmt.Printf("URL: %s | Status: %s | Latency: %v\n", result.Url, result.Status, result.Elapsed)
+		fmt.Printf("URL: %s | Status: %s | Latency: %v", result.Url, result.Status, result.Elapsed)
+		if result.Err != nil {
+			fmt.Printf(" | ERROR: %v", result.Err)
+		}
+		fmt.Print("\n")
 	}
 
 	// check if scanner stopped becaue of error that's not eof
