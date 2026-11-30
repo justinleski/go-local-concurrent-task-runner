@@ -48,27 +48,41 @@ func main() {
 	var wg sync.WaitGroup
 	results := make(chan CheckResult) // channel, unbuffered that accepts type CheckResult
 
+	const maxConcurrency = 2 // bounded concurrency
+	semaphore := make(chan struct{}, maxConcurrency)
+
 	// read file line by line (each line is site)
 	scanner := bufio.NewScanner(file)
 	for scanner.Scan() {
+		fmt.Println("Scan")
 		url := scanner.Text()
 
+		
+
 		wg.Go(func() {
+			// acquire semaphore IN the GoRoutine as channels 
+			semaphore <- struct{}{} 
+
+			fmt.Println("Starting request", url)
 			result := httpChecker(url)
+			fmt.Println("Request complete", url)
 			results <- result // send data to channel, ordered in FIFO
+			fmt.Println("Result sent", url)
+
+			// release semaphore
+			defer func() { <-semaphore}()
+			fmt.Println("Released")
 		})
 
 		
 	}
 
-	// prevens deadlock if worker waiting for main to recv, and main waiting for worker to finish
+	// prevents deadlock if worker waiting for main to recv, and main waiting for worker to finish
 	go func() {
 		wg.Wait()
 		close(results)
 	}()
 
-	// wait for all workers
-	// wg.Wait()
 	for result := range results {
 		fmt.Printf("URL: %s | Status: %s | Latency: %v\n", result.Url, result.Status, result.Elapsed)
 	}
@@ -77,8 +91,5 @@ func main() {
 	if err := scanner.Err(); err != nil {
 		log.Fatal(err)
 	}	
-
-
-	fmt.Println("All workers done")
 
 }
