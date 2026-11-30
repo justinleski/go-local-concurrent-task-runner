@@ -36,6 +36,12 @@ func httpChecker(url string) (CheckResult) {
 	return result
 }
 
+func worker(id int, jobs <- chan string, results chan<- CheckResult) {
+	for job := range jobs {
+		results <- httpChecker(job)
+	}
+}
+
 func main() {
 
 	file, err := os.Open("sites.txt")
@@ -48,34 +54,25 @@ func main() {
 	var wg sync.WaitGroup
 	results := make(chan CheckResult) // channel, unbuffered that accepts type CheckResult
 
-	const maxConcurrency = 2 // bounded concurrency
-	semaphore := make(chan struct{}, maxConcurrency)
+	const numWorkers = 2 // 1 worker works on one job
+	const numJobs = 5 // number of jobs in queue can be larger
+
+	jobs := make(chan string, numJobs)
+
+
+	for i:=0; i < numWorkers; i++ {
+		wg.Go(func () { // start go routine and register worker with wait group
+			worker(i, jobs, results)
+		})
+	}
 
 	// read file line by line (each line is site)
 	scanner := bufio.NewScanner(file)
 	for scanner.Scan() {
-		fmt.Println("Scan")
-		url := scanner.Text()
-
-		
-
-		wg.Go(func() {
-			// acquire semaphore IN the GoRoutine as channels 
-			semaphore <- struct{}{} 
-
-			fmt.Println("Starting request", url)
-			result := httpChecker(url)
-			fmt.Println("Request complete", url)
-			results <- result // send data to channel, ordered in FIFO
-			fmt.Println("Result sent", url)
-
-			// release semaphore
-			defer func() { <-semaphore}()
-			fmt.Println("Released")
-		})
-
-		
+		jobs <- scanner.Text() // url
 	}
+	// after we process all jobs, then indicate the channel is closed otherwise the workers wait forever
+	close(jobs)
 
 	// prevents deadlock if worker waiting for main to recv, and main waiting for worker to finish
 	go func() {
