@@ -1,20 +1,20 @@
 package main
 
 import (
+	"bufio"
 	"fmt"
 	"log"
 	"net/http"
-	"bufio"
 	"os"
-	"time"
 	"sync"
+	"time"
 )
 
 type CheckResult struct {
-	Url string
-	Status string
+	Url     string
+	Status  string
 	Elapsed time.Duration
-	Err error
+	Err     error
 }
 
 func httpChecker(url string, client *http.Client) (CheckResult, error) {
@@ -34,15 +34,15 @@ func httpChecker(url string, client *http.Client) (CheckResult, error) {
 	defer resp.Body.Close()
 
 	result := CheckResult{
-		Url: url,
-		Status: resp.Status,
+		Url:     url,
+		Status:  resp.Status,
 		Elapsed: elapsed,
 	}
 
 	return result, err
 }
 
-func worker(id int, jobs <- chan string, results chan<- CheckResult, client *http.Client) {
+func worker(id int, jobs <-chan string, results chan<- CheckResult, client *http.Client) {
 	for job := range jobs {
 		result, err := httpChecker(job, client)
 
@@ -51,7 +51,7 @@ func worker(id int, jobs <- chan string, results chan<- CheckResult, client *htt
 		}
 		results <- result
 	}
-	
+
 }
 
 func main() {
@@ -67,7 +67,7 @@ func main() {
 	results := make(chan CheckResult) // channel, unbuffered that accepts type CheckResult
 
 	const numWorkers = 2 // 1 worker works on one job
-	const numJobs = 5 // number of jobs in queue can be larger
+	const numJobs = 5    // number of jobs in queue can be larger
 
 	jobs := make(chan string, numJobs)
 
@@ -76,8 +76,8 @@ func main() {
 		Timeout: 5 * time.Second,
 	}
 
-	for i:=0; i < numWorkers; i++ {
-		wg.Go(func () { // start go routine and register worker with wait group
+	for i := 0; i < numWorkers; i++ {
+		wg.Go(func() { // start go routine and register worker with wait group
 			worker(i, jobs, results, client)
 		})
 	}
@@ -94,8 +94,6 @@ func main() {
 		// after we process all jobs, then indicate the channel is closed otherwise the workers wait forever
 		close(jobs)
 	}()
-
-	
 
 	// prevents deadlock if worker waiting for main to recv, and main waiting for worker to finish
 	go func() {
@@ -114,6 +112,6 @@ func main() {
 	// check if scanner stopped becaue of error that's not eof
 	if err := scanner.Err(); err != nil {
 		log.Fatal(err)
-	}	
+	}
 
 }
