@@ -17,12 +17,7 @@ type CheckResult struct {
 	Err error
 }
 
-func httpChecker(url string) (CheckResult, error) {
-
-	// http client with timeout
-	client := &http.Client{
-		Timeout: 5 * time.Second,
-	}
+func httpChecker(url string, client *http.Client) (CheckResult, error) {
 
 	// Go automatically uses monotonic clock
 	start := time.Now()
@@ -47,9 +42,9 @@ func httpChecker(url string) (CheckResult, error) {
 	return result, err
 }
 
-func worker(id int, jobs <- chan string, results chan<- CheckResult) {
+func worker(id int, jobs <- chan string, results chan<- CheckResult, client *http.Client) {
 	for job := range jobs {
-		result, err := httpChecker(job)
+		result, err := httpChecker(job, client)
 
 		if err != nil {
 			result.Err = err
@@ -76,17 +71,21 @@ func main() {
 
 	jobs := make(chan string, numJobs)
 
+	// http client with timeout
+	client := &http.Client{
+		Timeout: 5 * time.Second,
+	}
 
 	for i:=0; i < numWorkers; i++ {
 		wg.Go(func () { // start go routine and register worker with wait group
-			worker(i, jobs, results)
+			worker(i, jobs, results, client)
 		})
 	}
 
 	// read file line by line (each line is site)
 	scanner := bufio.NewScanner(file)
 
-	// async submission of jobs, nonblocking
+	// async submission of jobs
 	go func() {
 		for scanner.Scan() {
 			jobs <- scanner.Text() // url
